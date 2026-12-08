@@ -284,21 +284,21 @@ a:focus-visible {
   vertical-align: 2px;
 }
 
-/* Appel vers la version bureau Windows, sous le baseline : pastille accent
-   avec icône de téléchargement + message, dans l'esprit du bouton hero de
-   la page de présentation, suivi du lien GitHub à son compteur d'étoiles. */
+/* Appel vers la version bureau Windows dans le pied de page, après
+   « WHEP · WebRTC » : pastille accent avec icône de téléchargement + message,
+   dans l'esprit du bouton hero de la page de présentation, suivi du lien
+   GitHub à son compteur d'étoiles. */
 .desktop-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 8px;
 }
 
 .desktop-cta {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   text-decoration: none;
 }
 
@@ -306,7 +306,7 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 5px 9px;
+  padding: 3px 7px;
   border: 1px solid #7669fa;
   border-radius: 999px;
   background: var(--accent);
@@ -315,7 +315,7 @@ a:focus-visible {
 
 .desktop-cta-msg {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -336,12 +336,12 @@ a:focus-visible {
 .desktop-github {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 5px;
+  padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   text-decoration: none;
 }
@@ -1251,6 +1251,12 @@ a:focus-visible {
   }
 
   .footer-left .footer-tech {
+    display: none;
+  }
+
+  /* Le pied de page se compacte : la pastille de téléchargement et les
+     étoiles GitHub restent, le message cède la place. */
+  .footer-left .desktop-cta-msg {
     display: none;
   }
 
