@@ -90,9 +90,6 @@ const FR = {
   'stream.resize': 'Redimensionner {name}',
   'stream.resizeHint': 'Redimensionner en conservant le ratio vidéo',
   'stream.stats': 'Statistiques',
-  'stream.offlineHint':
-    'Aucun flux détecté sur ce serveur. La lecture sera possible dès que la diffusion sera active. Si le serveur est sur ton réseau local, autorise l’« accès au réseau local » pour ce site dans les permissions du navigateur.',
-  'stream.startUnavailable': 'Flux indisponible — lecture désactivée',
   'stream.retry': 'Réessayer',
   'stats.bitrate': 'Débit',
   'stats.fps': 'Images/s',
@@ -200,9 +197,6 @@ const EN = {
   'stream.resize': 'Resize {name}',
   'stream.resizeHint': 'Resize while preserving video aspect ratio',
   'stream.stats': 'Statistics',
-  'stream.offlineHint':
-    'No stream detected on this server. Playback will be available as soon as the stream goes live. If the server is on your local network, allow “local network access” for this site in your browser permissions.',
-  'stream.startUnavailable': 'Stream unavailable — playback disabled',
   'stream.retry': 'Retry',
   'stats.bitrate': 'Bitrate',
   'stats.fps': 'FPS',
@@ -308,7 +302,11 @@ function normalizeStreamUrl(input) {
   const trimmed = String(input ?? '').trim()
   if (!trimmed) return null
 
-  const candidate = /^[a-z][a-z\d+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`
+  // Un deux-points suivi d'un chiffre marque une paire hôte:port
+  // (`mediamtx.local:8889/whep`), jamais un protocole : appliquer le
+  // schéma par défaut au lieu de traiter l'hôte comme un protocole.
+  const hasScheme = /^[a-z][a-z\d+.-]*:(?!\d)/i.test(trimmed)
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`
 
   try {
     const url = new URL(candidate)
@@ -595,43 +593,49 @@ class WhepSession {
       controller.abort(new DOMException('timeout', 'TimeoutError'))
     }, timeoutMs)
 
-    let response
+    let answer
     try {
-      response = await fetch(url, {
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/sdp', Accept: 'application/sdp' },
         body: this.pc.localDescription?.sdp,
         cache: 'no-store',
         signal: controller.signal
       })
+
+      if (this.closed) return
+
+      if (!response.ok) {
+        const details = await response.text().catch(() => '')
+        const error = new WhepError(
+          'http',
+          details.trim().slice(0, 300) || response.statusText || 'HTTP error',
+          response.status
+        )
+        this.options.onError?.(error)
+        throw error
+      }
+
+      // Le délai reste armé jusqu'à la lecture complète du corps : un serveur
+      // qui envoie les en-têtes puis s'interrompt ne doit pas laisser la
+      // session suspendue.
+      answer = await response.text()
+
+      const location = response.headers.get('Location')
+
+      if (location) {
+        try {
+          // Une redirection peut avoir déplacé l'endpoint : résoudre un
+          // Location relatif depuis l'URL finale de la réponse, pas l'originale.
+          this.resourceUrl = new URL(location, response.url || url).toString()
+        } catch {
+          this.resourceUrl = null
+        }
+      }
     } catch (error) {
       throw toWhepError(error)
     } finally {
       clearTimeout(timeout)
-    }
-
-    if (this.closed) return
-
-    if (!response.ok) {
-      const details = await response.text().catch(() => '')
-      const error = new WhepError(
-        'http',
-        details.trim().slice(0, 300) || response.statusText || 'HTTP error',
-        response.status
-      )
-      this.options.onError?.(error)
-      throw error
-    }
-
-    const answer = await response.text()
-    const location = response.headers.get('Location')
-
-    if (location) {
-      try {
-        this.resourceUrl = new URL(location, url).toString()
-      } catch {
-        this.resourceUrl = null
-      }
     }
 
     try {
@@ -1221,6 +1225,13 @@ class Player {
     }
     this.a = a
 
+    // La récupération ne se termine que lorsqu'une image est réellement
+    // décodée : un transport connecté sans vidéo ne doit pas annuler la
+    // fenêtre de reconnexion, sinon la tuile resterait bloquée sans issue.
+    const video = this.tile.video
+    a.onMediaFlowing = () => this.endRecovery(a)
+    if (video) video.addEventListener('loadeddata', a.onMediaFlowing)
+
     this.beginRecovery(a)
     this.connect(a)
   }
@@ -1239,7 +1250,10 @@ class Player {
     if (a.session) a.session.close()
 
     const video = this.tile.video
-    if (video) video.srcObject = null
+    if (video) {
+      video.srcObject = null
+      if (a.onMediaFlowing) video.removeEventListener('loadeddata', a.onMediaFlowing)
+    }
 
     this.tile.setStatus('idle')
     this.tile.setError(null)
@@ -1391,33 +1405,46 @@ class Player {
     const url = this.tile.stream.url
     const video = this.tile.video
 
-    const session = new WhepSession({
-      iceServers: toIceServers(state.ice),
-      onStatus: (value) => {
-        if (a.cancelled || a.finished) return
-        if (value === 'live') this.endRecovery(a)
-        this.tile.setStatus(value)
-      },
-      onTrack: (stream) => {
-        if (!video) return
-        if (video.srcObject !== stream) video.srcObject = stream
-        video.play().catch(() => undefined)
-      },
-      onDrop: () => {
-        if (a.cancelled || a.finished) return
-        // La session a peut-être déjà été remplacée par une reconnexion.
-        if (a.session !== session) return
+    let session
+    try {
+      session = new WhepSession({
+        iceServers: toIceServers(state.ice),
+        onStatus: (value) => {
+          if (a.cancelled || a.finished) return
+          // La fin de récupération est pilotée par la première image décodée
+          // (voir activate), pas par l'état de connexion du transport.
+          this.tile.setStatus(value)
+        },
+        onTrack: (stream) => {
+          if (!video) return
+          if (video.srcObject !== stream) video.srcObject = stream
+          video.play().catch(() => undefined)
+        },
+        onDrop: () => {
+          if (a.cancelled || a.finished) return
+          // La session a peut-être déjà été remplacée par une reconnexion.
+          if (a.session !== session) return
 
-        a.session = null
-        session.close()
-        this.stopStats(a)
-        this.stopTuning(a)
-        this.scheduleRetry(a)
-      },
-      onError: (value) => {
-        if (!a.cancelled && !a.finished) this.tile.setError(value)
-      }
-    })
+          a.session = null
+          session.close()
+          this.stopStats(a)
+          this.stopTuning(a)
+          this.scheduleRetry(a)
+        },
+        onError: (value) => {
+          if (!a.cancelled && !a.finished) this.tile.setError(value)
+        }
+      })
+    } catch (failure) {
+      // Des réglages STUN/TURN invalides font lever le constructeur
+      // RTCPeerConnection : présenter l'échec comme une panne normale, avec
+      // la fenêtre de reconnexion pour donner une issue.
+      if (a.cancelled || a.finished) return
+
+      this.tile.setError(toWhepError(failure))
+      this.scheduleRetry(a)
+      return
+    }
 
     a.session = session
 
@@ -2735,13 +2762,20 @@ importInput.addEventListener('change', () => {
       return
     }
 
-    const seen = new Set(state.streams.map((stream) => stream.url))
+    // Fusion par URL, sans jamais réutiliser un id déjà présent : le parsing
+    // du stockage ne garde que la première entrée de chaque id, donc deux
+    // entrées partageant un id s'effondreraient en un seul flux au redémarrage.
+    const seenUrls = new Set(state.streams.map((stream) => stream.url))
+    const seenIds = new Set(state.streams.map((stream) => stream.id))
     let added = 0
 
     for (const stream of imported) {
-      if (seen.has(stream.url)) continue
-      seen.add(stream.url)
-      state.streams.push(stream)
+      if (seenUrls.has(stream.url)) continue
+
+      const id = seenIds.has(stream.id) ? newStreamId() : stream.id
+      seenUrls.add(stream.url)
+      seenIds.add(id)
+      state.streams.push({ ...stream, id })
       added += 1
     }
 
@@ -2749,9 +2783,11 @@ importInput.addEventListener('change', () => {
     renderLibrary()
 
     let message = t('settings.notice.imported', { count: added })
-    const skipped = imported.length - added
-    if (skipped > 0) {
-      message += ` ${t('settings.notice.importSkipped', { count: skipped })}`
+    if (added > 0) {
+      const skipped = imported.length - added
+      if (skipped > 0) {
+        message += ` ${t('settings.notice.importSkipped', { count: skipped })}`
+      }
     }
     setSettingsNotice(message)
   }
