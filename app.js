@@ -22,8 +22,7 @@ const FR = {
   'app.tagline': 'Lecteur de flux WHEP / WebRTC',
   'header.addStream': 'Ajouter un flux',
   'header.settings': 'Paramètres',
-  'header.desktopHint':
-    'Version bureau Windows de MultiView — fenêtres flottantes par-dessus le jeu (dépôt GitHub)',
+  'header.desktopCta': 'Télécharger la version desktop',
   'form.namePlaceholder': 'Ex. Vue du joueur',
   'form.urlPlaceholder': 'https://server.example.com/camera/whep',
   'form.add': 'Ajouter',
@@ -131,8 +130,7 @@ const EN = {
   'app.tagline': 'WHEP / WebRTC stream viewer',
   'header.addStream': 'Add stream',
   'header.settings': 'Settings',
-  'header.desktopHint':
-    'MultiView Windows desktop version — floating windows over your game (GitHub repo)',
+  'header.desktopCta': 'Download the desktop version',
   'form.namePlaceholder': 'e.g. Player view',
   'form.urlPlaceholder': 'https://server.example.com/camera/whep',
   'form.add': 'Add',

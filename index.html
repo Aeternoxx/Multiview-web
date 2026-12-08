@@ -24,18 +24,30 @@
         <div class="brand">
           <img class="brand-icon" src="./favicon.png" alt="" />
           <div>
-            <h1>
-              MultiView <span class="brand-web">Web</span>
-              <a
-                class="brand-desktop"
-                href="https://github.com/Aeternoxx/Multiview/releases/latest"
-                target="_blank"
-                rel="noopener"
-                data-i18n-title="header.desktopHint"
-                >Desktop</a
-              >
-            </h1>
+            <h1>MultiView <span class="brand-web">Web</span></h1>
             <p data-i18n="app.tagline"></p>
+            <a
+              class="desktop-cta"
+              href="https://github.com/Aeternoxx/Multiview/releases/latest"
+              target="_blank"
+              rel="noopener"
+            >
+              <span class="desktop-cta-btn" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="13"
+                  height="13"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16" />
+                </svg>
+              </span>
+              <span class="desktop-cta-msg" data-i18n="header.desktopCta"></span>
+            </a>
           </div>
         </div>
 
