@@ -2889,6 +2889,23 @@ document.getElementById('empty-add').addEventListener('click', () => openStreamF
 
 /* ------------------------------ démarrage -------------------------------- */
 
+// Compteur d'étoiles du dépôt desktop, comme sur la page de présentation :
+// l'API GitHub est interrogée à chaque visite ; en cas d'échec (hors ligne,
+// bloqueur, quota), la valeur écrite dans le HTML reste affichée.
+if ('fetch' in window) {
+  fetch('https://api.github.com/repos/Aeternoxx/Multiview', {
+    headers: { Accept: 'application/vnd.github+json' },
+  })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status))))
+    .then((d) => {
+      const el = document.querySelector('#star-count [data-stars]')
+      if (el && typeof d.stargazers_count === 'number') el.textContent = String(d.stargazers_count)
+    })
+    .catch(() => {
+      /* valeur du HTML conservée */
+    })
+}
+
 // Une disponibilité nouvelle ne concerne que les lignes de la bibliothèque :
 // les vignettes Live suivent leur propre état de connexion.
 subscribeAvailability(() => {
